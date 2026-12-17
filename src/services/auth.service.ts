@@ -26,6 +26,7 @@ export class AuthService {
         email,
         password,
         new_password: newPassword,
+        token,
         type,
       })
     }

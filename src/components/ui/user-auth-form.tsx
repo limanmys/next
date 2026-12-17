@@ -109,6 +109,7 @@ export function UserAuthForm({ className, ...props }: UserAuthFormProps) {
   })
 
   const [forceChange, setForceChange] = React.useState(false)
+  const [forceChangeNeedsOtp, setForceChangeNeedsOtp] = React.useState(false)
 
   const forceChangeSchema = z
     .object({
@@ -116,6 +117,7 @@ export function UserAuthForm({ className, ...props }: UserAuthFormProps) {
       password: z.string(),
       newPassword: z.string(),
       newPasswordConfirm: z.string(),
+      otp: z.string().optional(),
     })
     .refine((data) => data.newPassword === data.newPasswordConfirm, {
       message: "Şifreler uyuşmuyor.",
@@ -209,7 +211,9 @@ export function UserAuthForm({ className, ...props }: UserAuthFormProps) {
           password: data.password,
           newPassword: "",
           newPasswordConfirm: "",
+          otp: "",
         })
+        setForceChangeNeedsOtp(false)
         setForceChange(true)
       }
 
@@ -263,10 +267,12 @@ export function UserAuthForm({ className, ...props }: UserAuthFormProps) {
 
   const onForceChange = async (data: z.infer<typeof forceChangeSchema>) => {
     setIsLoading(true)
-    const { name, password, newPassword } = data
+    const { name, password, newPassword, otp } = data
     try {
-      await authService.login(name, password, newPassword)
-      await login(name, newPassword, "")
+      // Accounts with two-factor authentication must confirm the change
+      // with their one-time code; it is reused for the login that follows.
+      await authService.login(name, password, newPassword, otp || undefined)
+      await login(name, newPassword, otp || "")
 
       setError("")
       setTimeout(() => {
@@ -290,6 +296,10 @@ export function UserAuthForm({ className, ...props }: UserAuthFormProps) {
           e.response.data.new_password[0] ||
           e.response.data.new_password
         )
+      }
+
+      if (e.response.status === 406) {
+        setForceChangeNeedsOtp(true)
       }
     } finally {
       setIsLoading(false)
@@ -499,6 +509,34 @@ export function UserAuthForm({ className, ...props }: UserAuthFormProps) {
                   </div>
                 )}
               />
+
+              {forceChangeNeedsOtp && (
+                <FormField
+                  control={forceChangeForm.control}
+                  name="otp"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>OTP Şifresi</FormLabel>
+                      <FormControl>
+                        <InputOTP maxLength={6} {...field}>
+                          <InputOTPGroup>
+                            <InputOTPSlot index={0} />
+                            <InputOTPSlot index={1} />
+                            <InputOTPSlot index={2} />
+                          </InputOTPGroup>
+                          <InputOTPSeparator />
+                          <InputOTPGroup>
+                            <InputOTPSlot index={3} />
+                            <InputOTPSlot index={4} />
+                            <InputOTPSlot index={5} />
+                          </InputOTPGroup>
+                        </InputOTP>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
 
               <Button disabled={isLoading} className="mt-4" type="submit">
                 {isLoading ? (
